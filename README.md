@@ -115,11 +115,59 @@ Everything lives in `.env` (see `.env.example`). The ones worth touching:
 | `TRUTHCAST_EFFORT` | `high` | `medium` is cheaper and faster |
 | `TRUTHCAST_TARGET_READING_GRADE` | `5.0` | `8.0` for an adult register |
 
-**Cost.** Each claim costs two Claude calls plus its web searches, so a 25-claim
-episode is roughly 50 calls — cents, not dollars, but it adds up over a whole feed.
+**Cost.** Each claim costs two Claude calls plus its web searches. Research calls
+carry the search results as input, so estimate **$0.20–0.30 per claim** at list
+prices: roughly **$2–7 for an hour-long video at 25 claims**. You do not have to
+estimate: every digest carries a run log with each call's tokens, searches and USD
+cost (`/api/jobs/{id}/log`, or "Agent log" in the UI). `TRUTHCAST_MAX_CLAIMS=10`
+cuts the bill by more than half.
 Claim extraction runs on Sonnet (`TRUTHCAST_EXTRACTION_MODEL`) because it is bulk work
 over a long transcript; verification stays on Opus, because that is the part that
 decides what you are told.
+
+## Arabic
+
+Pick **العربية** on the form, or send `"language": "ar"` to the API. Arabic caption
+tracks are used when a video has them; the digest and the spoken script are written
+in Modern Standard Arabic, shown right to left and read with an Arabic browser voice.
+The Flesch-Kincaid rewrite loop is English-only, so Arabic digests carry no formula
+grade rather than a meaningless one.
+
+## Sharing it safely
+
+Anything others can reach must have access codes:
+
+| Setting | Effect |
+|---|---|
+| `TRUTHCAST_ACCESS_CODES` | Comma-separated codes, one per judge or user. Each code sees only its own checks. |
+| `TRUTHCAST_ADMIN_CODES` | Reviewer codes: see every job and the flagged-fact queue (`/api/flags`). |
+| `TRUTHCAST_DAILY_JOBS_PER_CODE` | Cost ceiling per code per UTC day (default 15). |
+| `TRUTHCAST_SESSION_SECRET` | Signs session cookies so logins survive restarts. |
+
+`truthcast-serve --host 0.0.0.0` refuses to start without codes. A `Dockerfile` is
+included; `pitch/SUBMISSION_CHECKLIST.md` has the deployment steps.
+
+**Prompt injection.** Videos and web pages are written by strangers, and some of
+that text will be aimed at the AI. Untrusted text is fenced and declared data; lines
+that address the AI (English and Arabic) are counted, shown to the reader and never
+become claims; and the evidence bar is enforced in code, so a fooled model still
+cannot pass a claim without two independent sources its search really returned.
+
+**Human review.** Readers can flag any fact. Flags go to a reviewer queue, not back
+to the model.
+
+## Measuring it
+
+```bash
+truthcast-eval                 # 40 labelled claims, English and Arabic, live
+truthcast-eval --only ar       # Arabic only
+truthcast-eval --expect injection
+```
+
+Each case runs through the real research and gate code and is scored on what a user
+would have been told. The headline number is **unsafe**: a false or manipulated claim
+told to the user as fact. It should be zero; the command exits non-zero otherwise.
+Reports land in `evals/results/`.
 
 ## How it is put together
 
@@ -132,12 +180,17 @@ truthcast/
     gate.py      verdict     ──▶ keep or drop        ← the policy, in one file
     explain.py   kept claims ──▶ words a kid can read
     digest.py    the whole run
+    guard.py     prompt-injection defence: fencing, detection
   llm.py         Claude wrapper: structured output, web search, pause_turn, refusals
+  usage.py       run log: events, tokens, searches and cost per call
+  evals.py       truthcast-eval - the labelled claim set, scored
   readability.py Flesch-Kincaid, so "simple" is measured rather than assumed
   tts.py         browser · elevenlabs · openai
-  api.py         FastAPI + SSE progress
+  api.py         FastAPI + SSE progress, access codes, quotas, review queue
   store.py       SQLite jobs
 web/             the UI — plain HTML, CSS and JS, no build step
+evals/           claims.jsonl - the labelled evaluation set
+pitch/           agent card, demo script, validation plan, submission checklist
 ```
 
 Claims are researched concurrently, and one failed claim never sinks the run — it

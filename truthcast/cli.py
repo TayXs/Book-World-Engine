@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import sys
 
 from .config import get_settings
@@ -119,9 +120,18 @@ def serve() -> None:
 
     parser = argparse.ArgumentParser(prog="truthcast-serve", description="Run the web app.")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     parser.add_argument("--reload", action="store_true")
     args = parser.parse_args()
+
+    # Listening beyond this machine with no access codes would let anyone spend
+    # the API key. Refuse, rather than warn into a log nobody reads.
+    if args.host not in {"127.0.0.1", "localhost", "::1"} and not get_settings().auth_required:
+        raise SystemExit(
+            "Refusing to serve on a public interface without access codes. "
+            "Set TRUTHCAST_ACCESS_CODES (and TRUTHCAST_SESSION_SECRET), "
+            "or use --host 127.0.0.1."
+        )
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     uvicorn.run("truthcast.api:app", host=args.host, port=args.port, reload=args.reload)
