@@ -74,6 +74,55 @@ EXPLANATION: {explanation}
 REAL WORLD: {real_world_link}"""
 
 
+ARABIC_RULE = """
+
+Write every field in Modern Standard Arabic (الفصحى المبسطة) that a \
+10-year-old in the UAE reads easily: short sentences, common words, no \
+dialect, no English words unless they are names. Write numbers with Western \
+digits (1, 2, 3) as UAE schools do. Keep names of people and organisations \
+recognisable."""
+
+# Fixed phrases the code (not the model) says. Keyed by language.
+PHRASES = {
+    "en": {
+        "nothing": (
+            "I checked {n} claims from “{title}” and could not confirm any of them "
+            "well enough to pass them on. That happens - it usually means the "
+            "episode leaned on opinion, or on sources I could not find."
+        ),
+        "checked_out": "Here is what checked out.",
+        "careful_one": "Now the part to be careful about. This claim did not hold up.",
+        "careful_many": "Now the part to be careful about. These claims did not hold up.",
+        "dropped_one": (
+            "I also looked at 1 other claim and left it out, because the evidence "
+            "was not strong enough."
+        ),
+        "dropped_many": (
+            "I also looked at {n} other claims and left them out, because the "
+            "evidence was not strong enough."
+        ),
+    },
+    "ar": {
+        "nothing": (
+            "فحصتُ {n} من المعلومات في «{title}» ولم أستطع التأكد من أيٍّ منها بما "
+            "يكفي لأنقلها إليك. هذا يحدث أحيانًا، وغالبًا يعني أن الحلقة اعتمدت على "
+            "الآراء أو على مصادر لم أجدها."
+        ),
+        "checked_out": "هذا ما ثبتت صحته.",
+        "careful_one": "والآن انتبه لهذا الجزء. هذه المعلومة لم تثبت صحتها.",
+        "careful_many": "والآن انتبه لهذا الجزء. هذه المعلومات لم تثبت صحتها.",
+        "dropped_one": "ونظرتُ أيضًا في معلومة أخرى وتركتها، لأن الأدلة لم تكن قوية بما يكفي.",
+        "dropped_many": (
+            "ونظرتُ أيضًا في {n} معلومات أخرى وتركتها، لأن الأدلة لم تكن قوية بما يكفي."
+        ),
+    },
+}
+
+
+def phrases(language: str) -> dict[str, str]:
+    return PHRASES.get(language, PHRASES["en"])
+
+
 class WrittenFact(BaseModel):
     id: str = Field(description="The item id you were given.")
     headline: str
@@ -101,6 +150,7 @@ async def write_digest(
     interests: list[str] | None = None,
     examined: int = 0,
     dropped: dict[str, int] | None = None,
+    language: str = "en",
 ) -> Digest:
     dropped = dropped or {}
     digest = Digest(
@@ -108,17 +158,13 @@ async def write_digest(
         claims_examined=examined,
         claims_dropped=sum(dropped.values()),
         dropped_reasons=dropped,
+        language=language,
     )
 
     if not kept:
-        digest.intro = (
-            f"I checked {examined} claims from “{source.title}” and could not "
-            "confirm any of them well enough to pass them on. That happens - it "
-            "usually means the episode leaned on opinion, or on sources I could "
-            "not find."
-        )
+        digest.intro = phrases(language)["nothing"].format(n=examined, title=source.title)
         digest.audio_script = digest.intro
-        digest.reading_grade = grade_level(digest.intro)
+        digest.reading_grade = grade_level(digest.intro) if language == "en" else 0.0
         return digest
 
     interests_text = ", ".join(interests) if interests else "general curiosity"
@@ -132,7 +178,7 @@ async def write_digest(
 
     try:
         draft = await client.structured(
-            system=WRITE_SYSTEM,
+            system=WRITE_SYSTEM + (ARABIC_RULE if language == "ar" else ""),
             user=WRITE_PROMPT.format(
                 title=source.title,
                 byline=f" by {source.author}" if source.author else "",
@@ -141,6 +187,7 @@ async def write_digest(
                 items=format_items(kept),
             ),
             output_model=DigestDraft,
+            step="write",
         )
     except LLMError as exc:
         log.error("write-up failed: %s", exc)
@@ -171,15 +218,22 @@ async def write_digest(
             )
         )
 
-    facts = await simplify_where_needed(client, facts, settings)
+    if language == "en":
+        # Flesch-Kincaid only means something in English. For Arabic the
+        # prompt carries the reading level and no score is claimed.
+        facts = await simplify_where_needed(client, facts, settings)
     facts.sort(key=lambda f: (f.relevance, f.confidence), reverse=True)
 
     digest.intro = draft.intro.strip()
     digest.facts = [f for f in facts if f.kind == "confirmed"]
     digest.corrections = [f for f in facts if f.kind == "correction"]
     digest.audio_script = build_script(digest)
-    digest.reading_grade = grade_level(
-        " ".join([digest.intro] + [f"{f.headline}. {f.explanation}" for f in facts])
+    digest.reading_grade = (
+        grade_level(
+            " ".join([digest.intro] + [f"{f.headline}. {f.explanation}" for f in facts])
+        )
+        if language == "en"
+        else 0.0
     )
     return digest
 
@@ -211,6 +265,7 @@ async def simplify_where_needed(
                     output_model=SimplifiedFact,
                     max_tokens=2_000,
                     effort="low",
+                    step="simplify",
                 )
             except LLMError as exc:
                 log.warning("simplify pass failed: %s", exc)
@@ -258,10 +313,11 @@ def format_items(kept: list[tuple[Assessment, Decision]]) -> str:
 
 def build_script(digest: Digest) -> str:
     """A version meant for ears: no URLs, no numbering, natural pauses."""
+    say = phrases(digest.language)
     parts: list[str] = [digest.intro.strip()]
 
     if digest.facts:
-        parts.append("Here is what checked out.")
+        parts.append(say["checked_out"])
         for fact in digest.facts:
             chunk = f"{fact.headline.rstrip('.')}. {fact.explanation}"
             if fact.real_world_link:
@@ -269,11 +325,7 @@ def build_script(digest: Digest) -> str:
             parts.append(chunk)
 
     if digest.corrections:
-        parts.append(
-            "Now the part to be careful about. "
-            f"{'This claim did not' if len(digest.corrections) == 1 else 'These claims did not'} "
-            "hold up."
-        )
+        parts.append(say["careful_one" if len(digest.corrections) == 1 else "careful_many"])
         for fact in digest.corrections:
             chunk = f"{fact.headline.rstrip('.')}. {fact.explanation}"
             if fact.real_world_link:
@@ -281,11 +333,7 @@ def build_script(digest: Digest) -> str:
             parts.append(chunk)
 
     if digest.claims_dropped:
-        parts.append(
-            f"I also looked at {digest.claims_dropped} other "
-            f"{'claim' if digest.claims_dropped == 1 else 'claims'} and left "
-            f"{'it' if digest.claims_dropped == 1 else 'them'} out, because the "
-            "evidence was not strong enough."
-        )
+        key = "dropped_one" if digest.claims_dropped == 1 else "dropped_many"
+        parts.append(say[key].format(n=digest.claims_dropped))
 
     return "\n\n".join(p for p in parts if p.strip())

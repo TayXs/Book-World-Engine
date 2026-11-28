@@ -32,7 +32,7 @@ def fake_digest() -> Digest:
 
 
 def stub_pipeline(digest=None, audio=None, error=None):
-    async def run(url, *, interests, speak, on_progress, settings):
+    async def run(url, *, interests, speak, on_progress, settings, **kwargs):
         if on_progress:
             await on_progress(JobState.FETCHING, "Opening the link", 0.05)
         if error:

@@ -17,7 +17,9 @@ _PATTERNS = [
     re.compile(r"youtube\.com/(?:embed|shorts|live|v)/" + _ID),
 ]
 
-PREFERRED_LANGUAGES = ("en", "en-US", "en-GB")
+# English first, then Arabic: Gulf audiences watch both, and an Arabic caption
+# track beats re-transcribing the audio with Whisper.
+PREFERRED_LANGUAGES = ("en", "en-US", "en-GB", "ar", "ar-AE", "ar-SA", "ar-EG")
 
 
 def video_id(url: str) -> str | None:

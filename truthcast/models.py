@@ -9,6 +9,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .usage import RunLog
+
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
@@ -192,6 +194,11 @@ class Digest(BaseModel):
     claims_examined: int = 0
     claims_dropped: int = 0
     dropped_reasons: dict[str, int] = Field(default_factory=dict)
+    # Lines in the source that tried to give the AI instructions. Counted and
+    # shown, never obeyed.
+    injection_attempts: int = 0
+    language: str = "en"
+    run_log: RunLog | None = None
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -214,6 +221,10 @@ class Job(BaseModel):
     progress: float = 0.0
     message: str = ""
     interests: list[str] = Field(default_factory=list)
+    language: str = "en"
+    # Which access code created it (a hash, never the code). Jobs are only
+    # visible to the code that made them.
+    owner: str = ""
     digest: Digest | None = None
     audio_path: str | None = None
     error: str | None = None
@@ -228,6 +239,9 @@ class JobRequest(BaseModel):
         description="Topics you care about; facts get ranked against these.",
     )
     speak: bool = False
+    language: Literal["en", "ar"] = Field(
+        default="en", description="Language the digest is written and read in."
+    )
 
 
 def format_timestamp(seconds: float | None) -> str:
@@ -262,6 +276,11 @@ def parse_timestamp(value: str | float | None) -> float | None:
 _PUBLIC_SUFFIXES = {
     "co.uk", "ac.uk", "gov.uk", "org.uk", "com.au", "edu.au", "gov.au",
     "co.jp", "co.nz", "co.za", "com.br", "org.nz", "ac.nz",
+    # Gulf and region: without these every UAE ministry collapses into "gov.ae".
+    "gov.ae", "ac.ae", "co.ae", "net.ae", "org.ae", "sch.ae", "mil.ae",
+    "gov.sa", "com.sa", "edu.sa", "org.sa", "gov.qa", "edu.qa", "gov.om",
+    "gov.bh", "gov.kw", "edu.kw", "gov.eg", "edu.eg", "gov.jo", "edu.jo",
+    "gov.in", "co.in", "ac.in", "nic.in", "gov.pk", "edu.pk",
 }
 
 

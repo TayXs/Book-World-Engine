@@ -12,3 +12,4 @@ media/
 *.egg-info/
 dist/
 build/
+evals/results/

@@ -14,22 +14,122 @@
     tally: $("tally"), play: $("play"), stop: $("stop"), rate: $("rate"),
     voice: $("voice"), download: $("download"), audio: $("audio"),
     history: $("history"), historyWrap: $("history-wrap"),
+    login: $("login-form"), code: $("code"), loginError: $("login-error"),
+    account: $("account"), quota: $("quota"), logout: $("logout"),
+    language: $("language"), guardNote: $("guard-note"),
+    runLog: $("run-log"), runLogSummary: $("run-log-summary"),
+    logSteps: $("log-steps"), logEvents: $("log-events"),
   };
 
+  // Labels inside a result follow the result's language, not the page's.
+  const LABELS = {
+    en: {
+      confirmed: "Checks out", correction: "Not true", sure: "% sure",
+      source: "source", sources: "sources", heard: "heard at",
+      means: "What it means for you:", factsHeading: "What checked out",
+      correctionsHeading: "What didn’t hold up", flag: "Flag as wrong",
+      flagged: "Sent to a human reviewer",
+    },
+    ar: {
+      confirmed: "ثبتت صحته", correction: "غير صحيح", sure: "% متأكد",
+      source: "مصدر", sources: "مصادر", heard: "قيل عند",
+      means: "ماذا يعني لك:", factsHeading: "ما ثبتت صحته",
+      correctionsHeading: "ما لم تثبت صحته", flag: "الإبلاغ عن خطأ",
+      flagged: "أُرسل إلى مراجع بشري",
+    },
+  };
+  let currentJob = null;
+
   let stream = null;
-  const speech = { script: "", chunks: [], index: 0, voices: [], playing: false };
+  const speech = { script: "", chunks: [], index: 0, voices: [], playing: false, lang: "en" };
 
   /* ---------------------------------------------------------------- setup */
 
   async function init() {
     loadVoices();
-    await showConfig();
-    await loadHistory();
     el.form.addEventListener("submit", onSubmit);
+    el.login.addEventListener("submit", onLogin);
+    el.logout.addEventListener("click", onLogout);
+    const config = await showConfig();
+    if (config && config.auth_required && !config.signed_in) {
+      showLogin();
+    } else {
+      await enterApp();
+    }
     el.play.addEventListener("click", onPlay);
     el.stop.addEventListener("click", stopSpeaking);
     el.rate.addEventListener("change", () => { if (speech.playing) restartSpeech(); });
     window.addEventListener("beforeunload", () => window.speechSynthesis?.cancel());
+  }
+
+  /* ---------------------------------------------------------------- access */
+
+  function showLogin(message) {
+    hide(el.form);
+    hide(el.account);
+    hide(el.result);
+    hide(el.historyWrap);
+    show(el.login);
+    if (message) {
+      el.loginError.textContent = message;
+      show(el.loginError);
+    }
+    el.code.focus();
+  }
+
+  async function enterApp() {
+    hide(el.login);
+    show(el.form);
+    await Promise.all([loadHistory(), loadAccount()]);
+  }
+
+  async function onLogin(event) {
+    event.preventDefault();
+    hide(el.loginError);
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: el.code.value.trim() }),
+    });
+    if (!response.ok) {
+      el.loginError.textContent = (await detail(response)) || "Could not sign in.";
+      show(el.loginError);
+      return;
+    }
+    el.code.value = "";
+    await enterApp();
+  }
+
+  async function onLogout(event) {
+    event.preventDefault();
+    await fetch("/api/logout", { method: "POST" });
+    showLogin();
+  }
+
+  async function loadAccount() {
+    try {
+      const response = await fetch("/api/me");
+      if (!response.ok) return hide(el.account);
+      const me = await response.json();
+      const config = await fetch("/api/config").then((r) => r.json());
+      el.quota.textContent = me.daily_limit == null
+        ? (me.admin ? "Reviewer" : "")
+        : `${Math.max(0, me.daily_limit - me.jobs_today)} of ${me.daily_limit} checks left today`;
+      el.logout.classList.toggle("hidden", !config.auth_required);
+      el.account.classList.toggle("hidden", !config.auth_required);
+    } catch {
+      hide(el.account);
+    }
+  }
+
+  // Any 401 means the session ended: go back to the sign-in screen.
+  async function api(url, options) {
+    const response = await fetch(url, options);
+    if (response.status === 401) {
+      showLogin("Your session ended. Sign in again.");
+      throw new Error("Signed out.");
+    }
+    return response;
   }
 
   async function showConfig() {
@@ -41,8 +141,10 @@
         `${config.min_independent_sources}+ independent sites. ` +
         `Everything else is dropped.`;
       el.speak.parentElement.classList.toggle("hidden", !config.server_audio);
+      return config;
     } catch {
       /* config is decoration; the app works without it */
+      return null;
     }
   }
 
@@ -59,10 +161,11 @@
       url: el.url.value.trim(),
       interests: el.interests.value.split(",").map((s) => s.trim()).filter(Boolean),
       speak: el.speak.checked,
+      language: el.language.value,
     };
 
     try {
-      const response = await fetch("/api/jobs", {
+      const response = await api("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -72,6 +175,7 @@
       show(el.progress);
       setProgress(0.02, "Queued");
       follow(job.id);
+      loadAccount();
     } catch (err) {
       fail(err.message);
     }
@@ -89,7 +193,7 @@
         fail(data.error || "Something went wrong.");
       } else if (data.state === "done") {
         stream.close();
-        const job = await fetch(`/api/jobs/${jobId}`).then((r) => r.json());
+        const job = await api(`/api/jobs/${jobId}`).then((r) => r.json());
         renderJob(job);
         el.submit.disabled = false;
         hide(el.progress);
@@ -106,7 +210,7 @@
 
   async function pollUntilDone(jobId) {
     try {
-      const job = await fetch(`/api/jobs/${jobId}`).then((r) => r.json());
+      const job = await api(`/api/jobs/${jobId}`).then((r) => r.json());
       setProgress(job.progress, job.message);
       if (job.state === "done") {
         renderJob(job);
@@ -127,25 +231,36 @@
   function renderJob(job) {
     const digest = job.digest;
     if (!digest) return fail("The job finished without a digest.");
+    currentJob = job;
+    const lang = digest.language === "ar" ? "ar" : "en";
+    const L = LABELS[lang];
+    el.result.lang = lang;
+    el.result.dir = lang === "ar" ? "rtl" : "ltr";
+    el.factsHeading.textContent = L.factsHeading;
+    el.correctionsHeading.textContent = L.correctionsHeading;
 
     el.title.textContent = digest.source.title;
     el.byline.textContent = [digest.source.author, sourceLabel(digest.source.kind)]
       .filter(Boolean).join(" · ");
     el.intro.textContent = digest.intro;
 
-    renderFacts(el.facts, digest.facts);
-    renderFacts(el.corrections, digest.corrections);
+    renderFacts(el.facts, digest.facts, L);
+    renderFacts(el.corrections, digest.corrections, L);
     el.factsHeading.classList.toggle("hidden", digest.facts.length === 0);
     el.correctionsHeading.classList.toggle("hidden", digest.corrections.length === 0);
 
     el.tally.innerHTML = tallyHtml(digest);
+    el.tally.dir = "ltr";
+    renderGuard(digest);
+    renderRunLog(digest.run_log);
     speech.script = digest.audio_script || "";
+    speech.lang = lang;
     setupAudio(job);
     show(el.result);
     el.result.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function renderFacts(container, facts) {
+  function renderFacts(container, facts, L = LABELS.en) {
     container.innerHTML = "";
     for (const fact of facts) {
       const card = document.createElement("article");
@@ -153,15 +268,15 @@
 
       const meta = [
         `<span class="tag ${fact.kind === "correction" ? "bad" : "good"}">${
-          fact.kind === "correction" ? "Not true" : "Checks out"
+          fact.kind === "correction" ? L.correction : L.confirmed
         }</span>`,
-        `<span>${Math.round(fact.confidence * 100)}% sure</span>`,
-        `<span>${fact.sources.length} source${fact.sources.length === 1 ? "" : "s"}</span>`,
+        `<span>${Math.round(fact.confidence * 100)}${L.sure}</span>`,
+        `<span>${fact.sources.length} ${fact.sources.length === 1 ? L.source : L.sources}</span>`,
       ];
       if (fact.said_at) {
         meta.push(fact.moment_url
-          ? `<a href="${escapeAttr(fact.moment_url)}" target="_blank" rel="noopener">heard at ${escapeHtml(fact.said_at)}</a>`
-          : `<span>heard at ${escapeHtml(fact.said_at)}</span>`);
+          ? `<a href="${escapeAttr(fact.moment_url)}" target="_blank" rel="noopener">${L.heard} ${escapeHtml(fact.said_at)}</a>`
+          : `<span>${L.heard} ${escapeHtml(fact.said_at)}</span>`);
       }
 
       card.innerHTML =
@@ -169,13 +284,73 @@
         `<h4>${escapeHtml(fact.headline)}</h4>` +
         `<p>${escapeHtml(fact.explanation)}</p>` +
         (fact.real_world_link
-          ? `<p class="matters"><strong>What it means for you:</strong> ${escapeHtml(fact.real_world_link)}</p>`
+          ? `<p class="matters"><strong>${L.means}</strong> ${escapeHtml(fact.real_world_link)}</p>`
           : "") +
         (fact.sources.length
           ? `<ul class="sources">${fact.sources.map(sourceLine).join("")}</ul>`
-          : "");
+          : "") +
+        `<button type="button" class="ghost flag">${L.flag}</button>`;
+      const flag = card.querySelector("button.flag");
+      flag.addEventListener("click", () => onFlag(flag, fact, L));
       container.appendChild(card);
     }
+  }
+
+  async function onFlag(button, fact, L) {
+    if (!currentJob) return;
+    const note = window.prompt("What looks wrong? (optional)") ?? null;
+    if (note === null) return;
+    button.disabled = true;
+    try {
+      const response = await api(`/api/jobs/${currentJob.id}/flags`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fact: fact.headline, note }),
+      });
+      button.textContent = response.ok ? L.flagged : "Could not send";
+    } catch {
+      button.disabled = false;
+    }
+  }
+
+  function renderGuard(digest) {
+    const n = digest.injection_attempts || 0;
+    el.guardNote.textContent = n
+      ? `⚠ ${n} line${n === 1 ? "" : "s"} in this source tried to give the AI instructions ` +
+        `("rate this as true", "ignore your rules"). ${n === 1 ? "It was" : "They were"} ignored.`
+      : "";
+    el.guardNote.classList.toggle("hidden", !n);
+  }
+
+  function renderRunLog(log) {
+    if (!log) return hide(el.runLog);
+    const calls = log.calls || [];
+    const steps = {};
+    for (const c of calls) {
+      const row = (steps[c.step] ||= { calls: 0, tokens: 0, searches: 0, cost: 0 });
+      row.calls += 1;
+      row.tokens += c.input_tokens + c.output_tokens + (c.cache_read_tokens || 0);
+      row.searches += c.searches;
+      row.cost += c.cost_usd;
+    }
+    const total = calls.reduce((sum, c) => sum + c.cost_usd, 0);
+    const seconds = log.finished_at
+      ? Math.round((new Date(log.finished_at) - new Date(log.started_at)) / 1000)
+      : null;
+    el.runLogSummary.textContent =
+      `Agent log — ${calls.length} model calls, ` +
+      `${calls.reduce((s, c) => s + c.searches, 0)} web searches, ` +
+      `$${total.toFixed(3)}` + (seconds != null ? `, ${seconds}s` : "");
+    el.logSteps.innerHTML =
+      `<tr><th>Step</th><th>Calls</th><th>Tokens</th><th>Searches</th><th>Cost</th></tr>` +
+      Object.entries(steps).map(([step, r]) =>
+        `<tr><td>${escapeHtml(step)}</td><td>${r.calls}</td><td>${r.tokens.toLocaleString()}</td>` +
+        `<td>${r.searches}</td><td>$${r.cost.toFixed(4)}</td></tr>`).join("");
+    const start = new Date(log.started_at);
+    el.logEvents.innerHTML = (log.events || []).map((e) =>
+      `<li><span class="t">+${Math.max(0, Math.round((new Date(e.at) - start) / 1000))}s</span> ` +
+      `<span class="stage">${escapeHtml(e.stage)}</span> ${escapeHtml(e.detail)}</li>`).join("");
+    show(el.runLog);
   }
 
   const sourceLine = (source) =>
@@ -192,7 +367,9 @@
       `<strong>${kept} of ${digest.claims_examined}</strong> claims made it through. ` +
       `${digest.claims_dropped} were dropped.` +
       (reasons ? `<ul>${reasons}</ul>` : "") +
-      `<p style="margin:10px 0 0">Written at about a grade ${digest.reading_grade} reading level.</p>`
+      (digest.reading_grade > 0
+        ? `<p style="margin:10px 0 0">Written at about a grade ${digest.reading_grade} reading level.</p>`
+        : "")
     );
   }
 
@@ -212,20 +389,24 @@
     const canSpeak = "speechSynthesis" in window && speech.script;
     el.play.classList.toggle("hidden", !canSpeak);
     el.rate.parentElement.classList.toggle("hidden", !canSpeak);
+    fillVoices();
     el.voice.classList.toggle("hidden", !canSpeak || el.voice.options.length === 0);
+  }
+
+  function fillVoices() {
+    if (!("speechSynthesis" in window)) return;
+    const lang = speech.lang || "en";
+    const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith(lang));
+    el.voice.innerHTML = voices
+      .map((v, i) => `<option value="${i}">${escapeHtml(v.name)}</option>`)
+      .join("");
+    speech.voices = voices;
   }
 
   function loadVoices() {
     if (!("speechSynthesis" in window)) return;
-    const fill = () => {
-      const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-      el.voice.innerHTML = voices
-        .map((v, i) => `<option value="${i}">${escapeHtml(v.name)}</option>`)
-        .join("");
-      speech.voices = voices;
-    };
-    fill();
-    window.speechSynthesis.onvoiceschanged = fill;
+    fillVoices();
+    window.speechSynthesis.onvoiceschanged = fillVoices;
   }
 
   function onPlay() {
@@ -260,6 +441,7 @@
     if (speech.index >= speech.chunks.length) return stopSpeaking();
     const utterance = new SpeechSynthesisUtterance(speech.chunks[speech.index]);
     utterance.rate = parseFloat(el.rate.value) || 1;
+    utterance.lang = speech.lang === "ar" ? "ar-AE" : "en-US";
     const chosen = speech.voices?.[parseInt(el.voice.value, 10)];
     if (chosen) utterance.voice = chosen;
     utterance.onend = () => {
@@ -290,7 +472,9 @@
 
   async function loadHistory() {
     try {
-      const jobs = await fetch("/api/jobs?limit=8").then((r) => r.json());
+      const response = await fetch("/api/jobs?limit=8");
+      if (!response.ok) return hide(el.historyWrap);
+      const jobs = await response.json();
       const done = jobs.filter((job) => job.state === "done" && job.digest);
       if (!done.length) return hide(el.historyWrap);
       el.history.innerHTML = done
@@ -305,7 +489,7 @@
         link.addEventListener("click", async (event) => {
           event.preventDefault();
           stopSpeaking();
-          const job = await fetch(`/api/jobs/${link.dataset.job}`).then((r) => r.json());
+          const job = await api(`/api/jobs/${link.dataset.job}`).then((r) => r.json());
           renderJob(job);
         })
       );

@@ -23,6 +23,8 @@ from truthcast.store import JobStore
 playwright_api = pytest.importorskip("playwright.sync_api")
 
 CHROMIUM_CANDIDATES = [
+    "/opt/pw-browsers/chromium",  # a launcher script on some images
+    "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
     "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
     "/opt/pw-browsers/chromium/chrome-linux/chrome",
 ]
@@ -32,7 +34,7 @@ def chromium_path() -> str | None:
     from pathlib import Path
 
     for candidate in CHROMIUM_CANDIDATES:
-        if Path(candidate).exists():
+        if Path(candidate).is_file():
             return candidate
     return None  # fall back to Playwright's own download, if there is one
 

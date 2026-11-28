@@ -40,7 +40,7 @@ class FakeClaude(ClaudeClient):
         self.calls: list[str] = []
         self.researched: list[str] = []
 
-    async def research(self, *, system, user, max_uses=None, max_tokens=8000):
+    async def research(self, *, system, user, max_uses=None, max_tokens=8000, **kwargs):
         self.calls.append("research")
         self.researched.append(user)
         return ResearchResult(text="notes", hits=list(self.hits), searches=1)

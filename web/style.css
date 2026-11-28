@@ -157,3 +157,22 @@ audio { width: 100%; margin-top: 14px; }
   .top { padding-top: 28px; }
   #submit { margin-left: 0; width: 100%; }
 }
+
+/* --- access, language, audit trail --------------------------------- */
+.top-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.account { margin: 0; font-size: 0.9rem; color: var(--muted, #666); }
+.login-error { color: #b42318; margin: 10px 0 0; }
+select#language { width: 100%; padding: 10px; font: inherit; border-radius: 8px; border: 1px solid #ccd; background: inherit; color: inherit; }
+.guard-note { margin: 12px 0; padding: 10px 14px; border-radius: 8px; background: #fff7e6; color: #7a4b00; border: 1px solid #f3d59b; }
+.fact .flag { margin-top: 10px; font-size: 0.85rem; }
+.run-log summary { cursor: pointer; font-weight: 600; }
+.log-steps { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.log-steps th, .log-steps td { text-align: left; padding: 4px 8px; border-bottom: 1px solid rgba(127,127,127,.25); }
+.log-events { margin: 0; padding-left: 1.2em; font-size: 0.85rem; max-height: 320px; overflow: auto; }
+.log-events .t { color: #888; font-variant-numeric: tabular-nums; }
+.log-events .stage { font-weight: 600; }
+[dir="rtl"] .sources, [dir="rtl"] .meta { direction: rtl; }
+[dir="rtl"] .fact h4, [dir="rtl"] .fact p { text-align: right; }
+@media (prefers-color-scheme: dark) {
+  .guard-note { background: #3a2a05; color: #f7d58a; border-color: #6b4e12; }
+}

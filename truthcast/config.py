@@ -37,6 +37,29 @@ class Settings(BaseSettings):
     tts_provider: str = "browser"
     tts_voice: str | None = None
 
+    # --- Access ---
+    # Comma-separated access codes. Empty means open (local development only).
+    # Give each judge or pilot user their own code: jobs are private to a code,
+    # and each code has a daily quota so a shared demo cannot run up a bill.
+    access_codes: str = ""
+    # Codes that can also read the human-review queue of flagged facts.
+    admin_codes: str = ""
+    daily_jobs_per_code: int = 15
+    # Signs session cookies. Set it in production so logins survive restarts.
+    session_secret: str = ""
+
+    @property
+    def codes(self) -> set[str]:
+        return {c.strip() for c in self.access_codes.split(",") if c.strip()}
+
+    @property
+    def admins(self) -> set[str]:
+        return {c.strip() for c in self.admin_codes.split(",") if c.strip()}
+
+    @property
+    def auth_required(self) -> bool:
+        return bool(self.codes or self.admins)
+
     # --- Storage ---
     data_dir: Path = Path("./data")
 

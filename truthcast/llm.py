@@ -17,6 +17,7 @@ import anthropic
 from pydantic import BaseModel
 
 from .config import Settings, get_settings
+from .usage import RunLog
 
 log = logging.getLogger(__name__)
 
@@ -51,9 +52,16 @@ class ResearchResult:
 
 
 class ClaudeClient:
-    def __init__(self, settings: Settings | None = None, client: Any | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        client: Any | None = None,
+        log: RunLog | None = None,
+    ) -> None:
         self.settings = settings or get_settings()
         self._client = client
+        # Every call lands here with its tokens, searches and price.
+        self.log = log if log is not None else RunLog()
 
     @property
     def client(self) -> Any:
@@ -77,11 +85,13 @@ class ClaudeClient:
         model: str | None = None,
         effort: str | None = None,
         max_tokens: int = 16_000,
+        step: str = "structured",
     ) -> T:
         """One request, one validated object."""
+        model = model or self.settings.model
         try:
             response = await self.client.messages.parse(
-                model=model or self.settings.model,
+                model=model,
                 max_tokens=max_tokens,
                 system=system,
                 messages=[{"role": "user", "content": user}],
@@ -94,6 +104,7 @@ class ClaudeClient:
         except anthropic.APIConnectionError as exc:
             raise LLMError(f"Could not reach the Claude API: {exc}") from exc
 
+        self._record(step, model, response)
         _guard_stop_reason(response)
         parsed = getattr(response, "parsed_output", None)
         if parsed is None:
@@ -107,6 +118,7 @@ class ClaudeClient:
         user: str,
         max_uses: int | None = None,
         max_tokens: int = 8_000,
+        step: str = "research",
     ) -> ResearchResult:
         """Let Claude search the live web, and report back what it read."""
         tools = [
@@ -138,8 +150,9 @@ class ClaudeClient:
             except anthropic.APIConnectionError as exc:
                 raise LLMError(f"Could not reach the Claude API: {exc}") from exc
 
-            _guard_stop_reason(response)
             text, found, used = harvest_blocks(response.content)
+            self._record(step, self.settings.model, response, searches=used)
+            _guard_stop_reason(response)
             chunks.append(text)
             hits.extend(found)
             searches += used
@@ -155,6 +168,16 @@ class ClaudeClient:
             text="\n".join(c for c in chunks if c).strip(),
             hits=dedupe_hits(hits),
             searches=searches,
+        )
+
+
+    def _record(self, step: str, model: str, response: Any, searches: int = 0) -> None:
+        usage = getattr(response, "usage", None)
+        if usage is None and searches == 0:
+            return
+        served = getattr(response, "model", None)
+        self.log.record(
+            step, served if isinstance(served, str) else model, usage or {}, searches
         )
 
 
