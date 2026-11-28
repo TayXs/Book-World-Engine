@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Watch Worth It — settings</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Watch Worth It</h1>
+        <p class="lead">
+          Everything on this page is optional. With no keys at all the extension still reads the
+          transcript, pulls out the claims worth checking, and reads the channel signals off the
+          watch page — it just cannot look anything up.
+        </p>
+      </header>
+
+      <section>
+        <h2>Free tier</h2>
+
+        <label class="field">
+          <span class="label">Google Fact Check Tools API key</span>
+          <input id="factCheckApiKey" type="password" autocomplete="off" spellcheck="false"
+                 placeholder="AIza…" />
+          <span class="row">
+            <button id="testFactCheckKey" class="secondary small" type="button">Test</button>
+            <span id="factCheckKeyResult" class="status"></span>
+          </span>
+          <span class="hint">
+            Free, no billing account. Create a key in the
+            <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer noopener">Google
+            Cloud console</a> and enable the
+            <a href="https://console.cloud.google.com/apis/library/factchecktools.googleapis.com" target="_blank" rel="noreferrer noopener">Fact
+            Check Tools API</a>. Without it, every video comes back “Unverified”.
+            <br />Or run <code>./setup-api-key.sh</code> from the extension folder and it does all of that for you.
+          </span>
+        </label>
+
+        <label class="field">
+          <span class="label">YouTube Data API key <span class="optional">optional</span></span>
+          <input id="youtubeApiKey" type="password" autocomplete="off" spellcheck="false"
+                 placeholder="AIza…" />
+          <span class="row">
+            <button id="testYoutubeKey" class="secondary small" type="button">Test</button>
+            <span id="youtubeKeyResult" class="status"></span>
+          </span>
+          <span class="hint">
+            Sharpens the channel signals — real subscriber counts, channel age, upload cadence.
+            The same key works if you enable the YouTube Data API v3 on it. Left blank, those
+            numbers are scraped from the watch page instead.
+          </span>
+        </label>
+
+        <label class="field">
+          <span class="label">Claims to check per video</span>
+          <input id="maxClaims" type="number" min="1" max="25" step="1" />
+          <span class="hint">Each claim costs one Fact Check API lookup. Ten is plenty for most videos.</span>
+        </label>
+
+        <label class="check">
+          <input id="autoRun" type="checkbox" />
+          <span>Check videos automatically when a watch page opens</span>
+        </label>
+      </section>
+
+      <section>
+        <h2>Connect YouTube <span class="optional">optional</span></h2>
+        <p class="hint">
+          Signs in with Google and asks for one read-only scope,
+          <code>youtube.readonly</code>, so channel statistics can use your own free quota
+          instead of an API key. It is never used for transcripts or for looking claims up —
+          those are unauthenticated by design — and skipping this changes nothing else.
+        </p>
+        <div class="row">
+          <button id="connectYouTube" class="secondary" type="button">Connect YouTube</button>
+          <button id="disconnectYouTube" class="secondary" type="button" hidden>Disconnect</button>
+          <span id="connectState" class="status">Not connected</span>
+        </div>
+        <p class="hint">
+          Disconnecting forgets the token here. To revoke the grant itself, visit
+          <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer noopener">Google
+          account permissions</a>.
+        </p>
+      </section>
+
+      <section>
+        <h2>AI upgrade <span class="optional">optional</span></h2>
+        <label class="check">
+          <input id="aiEnabled" type="checkbox" />
+          <span>Use AI for deeper analysis</span>
+        </label>
+        <p class="hint">
+          Replaces the regex claim-extraction with one model call per video that also reasons
+          about whether each claim is still current, using the provider's own web search. The
+          fact-check lookup and the score are unchanged. Your key is stored locally and sent
+          only to the provider you pick.
+        </p>
+
+        <label class="field">
+          <span class="label">Provider</span>
+          <select id="aiProvider">
+            <option value="gemini">Google Gemini</option>
+            <option value="anthropic">Anthropic Claude</option>
+            <option value="openai">OpenAI</option>
+          </select>
+          <span class="hint" id="providerNote"></span>
+        </label>
+
+        <label class="field">
+          <span class="label">API key</span>
+          <input id="aiApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="…" />
+          <span class="hint">Get one at <a id="keyLink" href="#" target="_blank" rel="noreferrer noopener">the provider's console</a>.</span>
+        </label>
+
+        <label class="field">
+          <span class="label">Model <span class="optional">blank uses the default</span></span>
+          <input id="aiModel" type="text" autocomplete="off" spellcheck="false" />
+        </label>
+      </section>
+
+      <section>
+        <h2>Cache</h2>
+        <p class="hint">Results are kept per video in local storage for seven days.</p>
+        <button id="clearCache" class="secondary" type="button">Clear cached results</button>
+      </section>
+
+      <footer>
+        <button id="save" type="button">Save</button>
+        <span id="status" class="status" role="status"></span>
+      </footer>
+    </main>
+    <script src="options.js" type="module"></script>
+  </body>
+</html>
