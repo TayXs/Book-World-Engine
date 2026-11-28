@@ -1,0 +1,25 @@
+{
+  "project": "Knowledge → Action",
+  "project_version": "KTA v0.1 (release KTA-REL-0.1)",
+  "current_stage": "Pre-V0; Lane 02 v0.1 ACCEPTED with repairs R1-R5 (complete); released KTA-REL-0.1",
+  "current_lane": "02 → V0 readiness (blind/adversarial evaluation preparation)",
+  "current_objective": "V0 readiness: blind eval case preparation → drafting/compiler prompt → freeze → blind evaluation → repairs → pilot → decision gate",
+  "current_artifact": "05_HANDOFFS/RELEASE_KTA-REL-0.1_HANDOFF.md",
+  "last_completed": "Owner decisions D1-D6 applied; authoritative changes (KTA-004..008, DEC-005/007-011); repairs R1-R5; validation GREEN (5/5, 52 tests); release KTA-REL-0.1 built and tagged",
+  "active_questions": [
+    "Owner: 3 human seed cases + isolated case-generation session (BLIND_EVAL_PROTOCOL §8)",
+    "Owner: manual Drive upload of KTA-REL-0.1",
+    "Pilot decision batch 2 (after blind evaluation)"
+  ],
+  "proposed_material_changes": [],
+  "blockers": [],
+  "next_action": "Builder paused. On owner go-ahead with DEV cases: build 03_CURRENT_WORK/ENGINE_DRAFTING_PROMPT_v0.1.md using simulation + dev cases only. Never read sealed cases before the freeze.",
+  "workspace": "git repo TayXs/Book-World-Engine, folder KTA/, branch ccr-0bee19c7-psyma2",
+  "last_updated": "2026-09-29T23:27Z",
+  "waiting_on_owner": [
+    "Create remote tag KTA-REL-0.1 on commit f4a71d4 via GitHub Releases (session push of tags refused: 403)",
+    "Drive upload of KTA-REL-0.1 (non-blocking)",
+    "Dev cases from the isolated session plus go-ahead for the drafting prompt"
+  ],
+  "owner_decisions_file": "02_STATE/OWNER_DECISIONS_PENDING.md"
+}
