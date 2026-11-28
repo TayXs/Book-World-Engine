@@ -16,7 +16,7 @@ Re-run 2026-09-28 on the same real data: the pipeline reproduces every number be
 No robust exploitable edge was found. The market's fair probabilities are the best available forecast of who wins, and backing them loses roughly the size of the cut over time.
 
 ## All-level re-analysis (2026-09-28)
-Valuebetennis Pinnacle odds for every level (ITF, Challenger/WTA 125, tour qualifying, tour main draw), 314,245 matches 2021–24, not just the tour matches that join to the results file. Explored on 2021–23, new rules checked on 2024; 2025–26 left sealed. Settlement: Pinnacle's rule (void without a completed set). Scripts: `research/tennis-market-reanalysis/` in the repo.
+Valuebetennis Pinnacle odds for every level (ITF, Challenger/WTA 125, tour qualifying, tour main draw), 314,245 matches 2021–24, not just the tour matches that join to the results file. Explored on 2021–23, new rules checked on 2024; 2025–26 left sealed. Settlement: Pinnacle's rule (void without a completed set). Scripts: `tennis-market-read/research/` in the repo.
 
 | Level (opening prices, 2021–24) | Matches | Pinnacle cut | Favourite won | Back all favourites | Above 75%: won / return |
 |---|---|---|---|---|---|

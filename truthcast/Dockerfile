@@ -1,5 +1,5 @@
 # Truthcast - the judge-facing web app.
-#   docker build -t truthcast .
+#   cd truthcast && docker build -t truthcast .   (build context is this folder)
 #   docker run -p 8000:8000 --env-file .env truthcast
 # The server refuses to start without TRUTHCAST_ACCESS_CODES.
 FROM python:3.12-slim

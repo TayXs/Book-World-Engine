@@ -1,6 +1,6 @@
 # Tennis market re-analysis (2026-09-28)
 
-Checks behind the `tennis-market-read` skill (`skills/tennis-market-read`). No data is stored here.
+Checks behind the `tennis-market-read` skill (`../skill/`). No data is stored here.
 
 ## Data
 - Valuebetennis Pinnacle odds, `valuebetennis-matchs-2021.csv` … `2024.csv` (CC BY 4.0), all levels.

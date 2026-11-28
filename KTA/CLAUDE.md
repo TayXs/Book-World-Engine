@@ -34,7 +34,7 @@ Clarifications (non-material, recorded in `03_CURRENT_WORK/KTA_ARCHITECTURE_REFI
 - `04_REGISTRIES/KTA_REGISTRIES_v0.1_RENDERED.md` is a convenience rendering of the XLSX. The XLSX remains authoritative unless the owner approves otherwise.
 
 ## Workspace location and source of truth
-Since 2026-09-29 this project lives in the `KTA/` folder of the git repository `TayXs/Book-World-Engine`. All paths in this file are relative to `KTA/`. The repo root also contains an unrelated project (Truthcast). Leave it alone unless the owner asks. Pending owner decisions are listed in `02_STATE/OWNER_DECISIONS_PENDING.md`.
+Since 2026-09-29 this project lives in the `KTA/` folder of the git repository `TayXs/Book-World-Engine`. All paths in this file are relative to `KTA/`. The repo also contains unrelated projects in sibling folders (`truthcast/`, `watch-worth-it/`, `tennis-market-read/`; see the root `README.md`). Leave them alone unless the owner asks. Pending owner decisions are listed in `02_STATE/OWNER_DECISIONS_PENDING.md`.
 
 The Constitution's **Dual-Layer Source of Truth Rule** (KTA-004) governs where things live:
 - Git is the canonical active development workspace.
